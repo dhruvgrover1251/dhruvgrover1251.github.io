@@ -26,7 +26,7 @@ const config: Config = {
           950: '#09090b',
         },
         accent: {
-          DEFAULT: '#9b8a73',
+          DEFAULT: '#7d6e58',
           muted: '#e8e2d9',
         }
       },

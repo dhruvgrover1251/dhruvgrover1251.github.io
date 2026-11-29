@@ -3,26 +3,24 @@
 import { motion } from "framer-motion";
 
 const stats = [
-  { value: "3+", label: "Years Experience" },
-  { value: "9.17", label: "CGPA — IIT Roorkee" },
-  { value: "2", label: "Research Internships" },
-  { value: "6+", label: "Projects Built" },
+  { value: "200K+", label: "Calls summarized daily" },
+  { value: "1M+", label: "Accounts orchestrated" },
+  { value: "100+", label: "RPS fine-tuned LLM serving" },
+  { value: "$5M+", label: "Client savings delivered" },
 ];
 
 export default function Stats() {
   return (
-    <section className="py-16 md:py-24">
+    <section aria-label="Impact" className="bg-premium-900 py-14 md:py-16">
       <div className="max-w-6xl mx-auto px-6 sm:px-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-y-10 gap-x-6">
           {stats.map((s, i) => (
-            <motion.div key={s.label} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
-              transition={{ duration: 0.6, delay: i * 0.1 }}
-              className="flex flex-col items-center justify-center p-8 rounded-2xl bg-white/40 border border-premium-100/50 backdrop-blur-sm"
+            <motion.div key={s.label} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
+              transition={{ duration: 0.5, delay: i * 0.08 }}
+              className="text-center lg:border-l lg:first:border-l-0 border-premium-700"
             >
-              <div className="text-5xl sm:text-6xl font-serif font-semibold text-premium-900 mb-2 tabular-nums">
-                <span className="accent-gradient-text">{s.value}</span>
-              </div>
-              <div className="text-sm font-medium tracking-wide text-premium-500 uppercase">{s.label}</div>
+              <div className="text-4xl sm:text-5xl font-serif font-semibold text-premium-50 mb-2 tabular-nums">{s.value}</div>
+              <div className="text-xs sm:text-sm font-medium tracking-wide text-premium-400 uppercase">{s.label}</div>
             </motion.div>
           ))}
         </div>
