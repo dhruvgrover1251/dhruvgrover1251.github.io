@@ -29,6 +29,7 @@ export const metadata: Metadata = {
     types: { "application/rss+xml": [{ url: "/feed.xml", title: "Dhruv Grover's blog" }] },
   },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
+  verification: { google: "VDzHbvlFrOXpwgRSUXlqbI7o0e7oCjpctqL6P-Dc33E" },
   openGraph: { type: "website", url: "/", siteName: SITE_NAME, title: "Dhruv Grover | Machine Learning Engineer", description: SITE_DESCRIPTION, locale: "en_US", images: [{ url: "/og.png", width: 1200, height: 630, alt: "Dhruv Grover, Machine Learning Engineer" }] },
   twitter: { card: "summary_large_image", title: "Dhruv Grover | Machine Learning Engineer", description: SITE_DESCRIPTION, images: ["/og.png"] },
 };
