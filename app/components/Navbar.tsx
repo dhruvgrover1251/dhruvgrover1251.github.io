@@ -30,13 +30,13 @@ export default function Navbar() {
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled || open ? "glass-nav py-3" : "bg-transparent py-5"}`}
     >
       <div className="max-w-6xl mx-auto px-6 sm:px-8 flex items-center justify-between gap-4">
-        <a href="#home" onClick={() => setOpen(false)} className="font-serif text-xl font-semibold tracking-tight text-premium-900">
+        <a href="/" onClick={() => setOpen(false)} className="font-serif text-xl font-semibold tracking-tight text-premium-900">
           Dhruv Grover
         </a>
 
         <div className="hidden md:flex items-center gap-1">
           {NAV_SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`}
+            <a key={s.id} href={`/#${s.id}`}
               className={`relative px-4 py-2 text-sm rounded-full tracking-wide transition-colors ${active === s.id ? "text-premium-900 font-medium" : "text-premium-600 hover:text-premium-900"}`}
             >
               {active === s.id && (
@@ -46,6 +46,7 @@ export default function Navbar() {
               <span className="relative z-10">{s.label}</span>
             </a>
           ))}
+          <a href="/blog" className="px-4 py-2 text-sm rounded-full tracking-wide text-premium-600 hover:text-premium-900 transition-colors">Blog</a>
         </div>
 
         <div className="flex items-center gap-2">
@@ -69,10 +70,11 @@ export default function Navbar() {
           >
             <div className="px-6 py-4 space-y-2">
               {NAV_SECTIONS.map((s) => (
-                <a key={s.id} href={`#${s.id}`} onClick={() => setOpen(false)}
+                <a key={s.id} href={`/#${s.id}`} onClick={() => setOpen(false)}
                   className={`block px-5 py-3.5 rounded-xl text-sm tracking-wide transition-colors ${active === s.id ? "bg-white shadow-sm border border-premium-200/30 text-premium-900 font-medium" : "text-premium-600 hover:bg-premium-100/50"}`}
                 >{s.label}</a>
               ))}
+              <a href="/blog" onClick={() => setOpen(false)} className="block px-5 py-3.5 rounded-xl text-sm tracking-wide text-premium-600 hover:bg-premium-100/50">Blog</a>
               <a href={RESUME_URL} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
                 className="flex items-center gap-2 px-5 py-3.5 rounded-xl text-sm font-medium bg-premium-900 text-premium-50"
               >

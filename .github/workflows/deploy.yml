@@ -37,3 +37,14 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Announce new/updated pages to IndexNow engines (Bing -> Copilot/ChatGPT search, Yandex, ...).
+  # Only URLs whose sitemap lastmod changed in the last 2 days are sent. A failure here never
+  # affects the deploy.
+  indexnow:
+    needs: deploy
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: sleep 30 && python3 scripts/indexnow.py

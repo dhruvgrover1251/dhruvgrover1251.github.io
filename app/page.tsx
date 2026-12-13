@@ -7,10 +7,12 @@ import About from "./components/About";
 import Consulting from "./components/Consulting";
 import Contact from "./components/Contact";
 import Footer from "./components/Footer";
+import { JsonLd, homeJsonLd } from "./lib/seo";
 
 export default function Home() {
   return (
     <main id="main">
+      <JsonLd data={homeJsonLd} />
       <Hero />
       <Stats />
       <Experience />

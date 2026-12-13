@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { AUTHOR, SITE_META_DESCRIPTION as SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./lib/site";
 import { Outfit, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import Navbar from "./components/Navbar";
@@ -16,23 +17,23 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
-const description =
-  "ML Engineer building production-scale AI systems: LLM fine-tuning, voice-agent evaluation, agentic platforms and real-time NLP pipelines.";
-
 export const metadata: Metadata = {
-  title: "Dhruv Grover | ML Engineer",
-  description,
-  openGraph: {
-    title: "Dhruv Grover | ML Engineer",
-    description,
-    type: "website",
+  metadataBase: new URL(SITE_URL),
+  title: { default: "Dhruv Grover | Machine Learning Engineer", template: "%s | Dhruv Grover" },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  authors: [{ name: AUTHOR.name, url: SITE_URL }],
+  creator: AUTHOR.name,
+  alternates: {
+    canonical: "/",
+    types: { "application/rss+xml": [{ url: "/feed.xml", title: "Dhruv Grover's blog" }] },
   },
-  twitter: {
-    card: "summary",
-    title: "Dhruv Grover | ML Engineer",
-    description,
-  },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } },
+  openGraph: { type: "website", url: "/", siteName: SITE_NAME, title: "Dhruv Grover | Machine Learning Engineer", description: SITE_DESCRIPTION, locale: "en_US", images: [{ url: "/og.png", width: 1200, height: 630, alt: "Dhruv Grover, Machine Learning Engineer" }] },
+  twitter: { card: "summary_large_image", title: "Dhruv Grover | Machine Learning Engineer", description: SITE_DESCRIPTION, images: ["/og.png"] },
 };
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#fafafa" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
