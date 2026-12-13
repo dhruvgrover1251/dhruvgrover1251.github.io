@@ -2,6 +2,7 @@ import Hero from "./components/Hero";
 import Stats from "./components/Stats";
 import Experience from "./components/Experience";
 import Projects from "./components/Projects";
+import Writing from "./components/Writing";
 import Skills from "./components/Skills";
 import About from "./components/About";
 import Consulting from "./components/Consulting";
@@ -17,6 +18,7 @@ export default function Home() {
       <Stats />
       <Experience />
       <Projects />
+      <Writing />
       <Skills />
       <About />
       <Consulting />
