@@ -10,7 +10,6 @@ import { POSTS } from "../posts";
 import { JsonLd, postJsonLd, postMetadata } from "../../lib/seo";
 
 const post = POSTS.find((p) => p.slug === "transformer-basics")!;
-const next = POSTS.find((p) => p.slug === "llm-inference")!;
 
 export const metadata: Metadata = postMetadata(post);
 
@@ -21,7 +20,7 @@ const v = (s: string) => <span style={{ color: CL.v }}>{s}</span>;
 export default function Post() {
   return (
     <article className="post">
-      <JsonLd data={postJsonLd(post, { about: ["Transformer (machine learning model)", "Attention mechanism", "Large language model", "Rotary position embedding"], prerequisite: undefined, partOf: "LLM inference from scratch" })} />
+      <JsonLd data={postJsonLd(post, { about: ["Transformer (machine learning model)", "Attention mechanism", "Large language model", "Rotary position embedding"] })} />
       <header className="mb-10">
         <a href="/blog" className="text-sm text-premium-500 hover:text-premium-900 transition-colors">← Blog</a>
         <p className="series">{post.series}</p>
@@ -41,8 +40,7 @@ export default function Post() {
       </aside>
 
       <p>
-        This is part 1 of two. Part 2 is about how LLMs generate text quickly: prefill, decode and the KV cache. None of
-        that makes sense without knowing what&apos;s inside the model, so this part builds it up from scratch. We follow a
+        This post builds a transformer from scratch. We follow a
         sentence from the moment it&apos;s split into tokens to the moment the model picks the next word, and stop at every
         step to say what it does and why it&apos;s there.
       </p>
@@ -242,17 +240,10 @@ export default function Post() {
       <p>
         Generation runs the same model in a loop: take the probabilities at the last position, pick a token (the most
         likely one, or a sample), append it, and run again. Rerunning the whole prompt for every new token would waste
-        almost all the work, because the earlier tokens&apos; keys and values never change. Avoiding that waste is what
-        part 2 is about.
+        almost all the work, because the earlier tokens&apos; keys and values never change, so real inference engines
+        store them and reuse them.
       </p>
 
-      <div className="next-card">
-        <p className="text-[12px] uppercase tracking-[0.14em] text-premium-500 mb-2">Next · Part 2</p>
-        <a href={`/blog/${next.slug}`} className="block group">
-          <span className="font-serif text-2xl font-semibold text-premium-900 group-hover:text-accent transition-colors">{next.title} →</span>
-          <span className="block mt-2 text-premium-600 leading-relaxed">{next.description}</span>
-        </a>
-      </div>
     </article>
   );
 }

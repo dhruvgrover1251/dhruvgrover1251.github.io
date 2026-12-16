@@ -20,7 +20,7 @@ const v = (s: string) => <span style={{ color: CL.v }}>{s}</span>;
 export default function Post() {
   return (
     <article className="post">
-      <JsonLd data={postJsonLd(post, { about: ["LLM inference", "KV cache", "Transformer (machine learning model)", "GPU memory bandwidth"], prerequisite: POSTS.find((x) => x.slug === "transformer-basics"), partOf: "LLM inference from scratch" })} />
+      <JsonLd data={postJsonLd(post, { about: ["LLM inference", "KV cache", "Transformer (machine learning model)", "GPU memory bandwidth"], prerequisite: POSTS.find((x) => x.slug === "transformer-basics"),  })} />
       <header className="mb-10">
         <a href="/blog" className="text-sm text-premium-500 hover:text-premium-900 transition-colors">← Blog</a>
         <p className="series">{post.series}</p>
@@ -43,7 +43,7 @@ export default function Post() {
         <p className="text-[12px] uppercase tracking-[0.14em] text-premium-500 mb-1.5">Prerequisite</p>
         <p>
           This post assumes you know what queries, keys and values are and what a decoder block does. If not, start
-          with <a href="/blog/transformer-basics">Part 1: {POSTS[0].title}</a>.
+          with <a href="/blog/transformer-basics">{POSTS[0].title}</a>.
         </p>
       </aside>
 
@@ -67,7 +67,7 @@ export default function Post() {
 
       <h2>One layer, with shapes</h2>
       <p>
-        A quick recap of Part 1, since every step below refers back to it. Every layer runs the same steps. Here they
+        A quick recap of the transformer post, since every step below refers back to it. Every layer runs the same steps. Here they
         are for a prompt of <M>n</M> tokens. Llama-2-7B sizes: width{" "}
         <M>{"d = 4096"}</M>, <M>{"h = 32"}</M> heads of size <M>{"d_k = d/h = 128"}</M>, FFN width{" "}
         <M>{"d_{ff} = 11{,}008"}</M>, and <M>{"L = 32"}</M> layers.
