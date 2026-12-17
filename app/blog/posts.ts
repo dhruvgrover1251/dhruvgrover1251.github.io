@@ -5,9 +5,9 @@ export const POSTS: Post[] = [
   {
     slug: "transformer-basics",
     series: "Foundations",
-    title: "How transformers work: Q, K, V and the decoder block",
+    title: "How transformers work: Q, K, V and the transformer block",
     description:
-      "Tokens, embeddings, positions, queries, keys and values, and the decoder block that an LLM stacks 32 times. With the shape of every tensor along the way.",
+      "Tokens, embeddings, positions, queries, keys and values, the transformer block, and how encoders and decoders differ. With the shape of every tensor along the way.",
     date: "2026-12-13",
     dateLabel: "December 13, 2026",
     tags: ["Transformers", "Attention", "LLMs"],

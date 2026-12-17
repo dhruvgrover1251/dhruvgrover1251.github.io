@@ -46,6 +46,8 @@
   .post .dek { @apply mt-5 text-xl leading-relaxed text-premium-600; font-family: var(--font-body-serif), Georgia, serif; }
   .post .byline { @apply mt-6 pt-5 border-t border-premium-200 text-sm text-premium-500; }
   .post > p, .post li { font-family: var(--font-body-serif), Georgia, serif; @apply text-[1.15rem] leading-[1.8] mb-6; }
+  .post > ol { @apply list-decimal pl-6 mb-6 marker:text-premium-500; }
+  .post > ol > li { @apply mb-2 pl-1; }
   .post h2 { @apply font-sans text-[1.6rem] font-semibold tracking-tight text-premium-900 mt-16 mb-5; }
   .post em { @apply italic text-premium-900; }
   .post table { @apply w-full my-8 text-[15px] border-collapse; }

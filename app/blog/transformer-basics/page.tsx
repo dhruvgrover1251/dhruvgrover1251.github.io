@@ -6,6 +6,7 @@ import LookupFig from "./LookupFig";
 import RopeFig from "./RopeFig";
 import BlockFig from "./BlockFig";
 import ArchFig from "./ArchFig";
+import HeadsFig from "./HeadsFig";
 import { POSTS } from "../posts";
 import { JsonLd, postJsonLd, postMetadata } from "../../lib/seo";
 
@@ -32,31 +33,40 @@ export default function Post() {
       <aside className="tldr" aria-label="In short">
         <p className="text-[12px] uppercase tracking-[0.14em] text-premium-500 mb-2">In short</p>
         <ul>
-          <li>An LLM like GPT or Llama is the decoder half of a transformer, stacked many times (32 layers in Llama-2-7B).</li>
-          <li>Each token becomes a vector. In every layer, attention lets it pull information from earlier tokens, and a feed-forward network transforms it on its own.</li>
+          <li>A transformer turns text into a list of vectors, one per token, and refines them by passing them through a stack of identical blocks.</li>
+          <li>Each block has two parts. Attention lets tokens pull information from each other, and a feed-forward network transforms each token on its own.</li>
           <li>Attention gives each token a query (what it looks for), a key (what it offers) and a value (what it hands over). The output is softmax(QKᵀ/√d_k + mask)·V.</li>
-          <li>Encoders (BERT) let every token see every other token. Decoders (GPT, Llama) use a causal mask so a token only sees earlier ones, which is what lets them predict the next token.</li>
+          <li>The original transformer had an encoder and a decoder. BERT keeps only the encoder. GPT and Llama keep only the decoder, whose mask stops a token from seeing later ones.</li>
         </ul>
       </aside>
-
-      <p>
-        This post builds a transformer from scratch. We follow a
-        sentence from the moment it&apos;s split into tokens to the moment the model picks the next word, and stop at every
-        step to say what it does and why it&apos;s there.
-      </p>
 
       <h2>Where the transformer comes from</h2>
       <p>
         The transformer was introduced in 2017 in the paper &ldquo;Attention Is All You Need&rdquo;, for machine
-        translation. It had two halves. An <em>encoder</em> read the source sentence, and a <em>decoder</em> wrote the
-        translation, a word at a time. Both halves were stacks of the same kind of block.
+        translation. The whole model fits in four steps:
+      </p>
+      <ol>
+        <li>Split the text into tokens and turn each token into a vector.</li>
+        <li>Add information about where each token sits in the sentence.</li>
+        <li>
+          Pass the vectors through a stack of identical blocks. Each block has an attention layer, where tokens look at
+          each other, and a feed-forward network, which works on each token alone.
+        </li>
+        <li>Read the answer off the final vectors.</li>
+      </ol>
+      <p>
+        The paper used two such stacks. An <em>encoder</em> read the source sentence, and a <em>decoder</em> wrote the
+        translation one token at a time, looking at what it had written so far and at the encoder&apos;s output.
       </p>
       <p>
-        LLMs like GPT and Llama keep only the decoder half and stack it many times: 32 blocks in Llama-2-7B. So most of
-        this post is about the decoder block. Near the end we come back to the encoder and the original two-part design,
-        and see exactly how they differ.
+        Steps 1 to 6 below go through these pieces in order. They&apos;re the same in every transformer, so the
+        sections stay general. Near the end we come back to the encoder and the decoder, how they differ, and which one
+        today&apos;s language models use.
       </p>
-      <p>Llama-2-7B is the running example throughout. Its sizes:</p>
+      <p>
+        To put real numbers on the shapes, I use the sizes of one open model, Llama-2-7B. Where it does something
+        differently from the 2017 paper, I say so.
+      </p>
       <div className="overflow-x-auto">
         <table>
           <thead><tr><th>Symbol</th><th>Meaning</th><th>Llama-2-7B</th></tr></thead>
@@ -64,8 +74,8 @@ export default function Post() {
             <tr><td><M>n</M></td><td>tokens in the input</td><td>up to 4,096</td></tr>
             <tr><td><M>V</M></td><td>vocabulary size</td><td>32,000</td></tr>
             <tr><td><M>d</M></td><td>model width: numbers per token vector</td><td>4,096</td></tr>
-            <tr><td><M>h</M></td><td>attention heads</td><td>32</td></tr>
-            <tr><td><M>{"d_k = d/h"}</M></td><td>width of one head</td><td>128</td></tr>
+            <tr><td><M>h</M></td><td>attention heads (step 4)</td><td>32</td></tr>
+            <tr><td><M>{"d_k = d/h"}</M></td><td>numbers in each query, key and value</td><td>128</td></tr>
             <tr><td><M>{"d_{ff}"}</M></td><td>FFN hidden width</td><td>11,008</td></tr>
             <tr><td><M>L</M></td><td>layers (blocks)</td><td>32</td></tr>
           </tbody>
@@ -84,30 +94,43 @@ export default function Post() {
       </p>
       <M block>{String.raw`X = E[\text{ids}] \in \mathbb{R}^{n \times d}`}</M>
       <p>
-        The table is learned during training. Tokens used in similar ways end up with similar rows. Each row of{" "}
-        <M>X</M> is the start of that token&apos;s <em>residual stream</em>. Think of it as the token&apos;s working
-        memory: every layer reads from it and adds something back. At the end of the stack, the last token&apos;s stream
-        is what predicts the next word.
+        The table is learned during training. Tokens used in similar ways end up with similar rows.
+      </p>
+      <p>
+        Row <M>i</M> of <M>X</M> is token <M>i</M>&apos;s vector, and from here on it&apos;s the only thing the model
+        keeps for that token. Every layer reads the vector, works out a change, and adds the change back onto it:
+      </p>
+      <M block>{String.raw`x_i \;\leftarrow\; x_i + \text{attention}(\dots), \qquad x_i \;\leftarrow\; x_i + \text{FFN}(x_i)`}</M>
+      <p>
+        So the vector that comes out of the last layer is the original embedding plus every change the layers made
+        along the way. This running vector is called the token&apos;s <em>residual stream</em>. It&apos;s a
+        &ldquo;stream&rdquo; because it flows through all the layers, and &ldquo;residual&rdquo; because the layers add
+        to it rather than replace it (step 6 explains why). Each token has its own stream, so <M>X</M> is <M>n</M>{" "}
+        streams side by side. At the end of the stack, these vectors are what the model reads its answer from.
       </p>
 
       <h2>Step 2: tell the model where each token is</h2>
       <p>
-        Attention, the next step, compares every token with every other token, and it doesn&apos;t care about order on its
-        own. Shuffle the input and each token gets the same result, just in a different place. &ldquo;Dog bites man&rdquo;
-        and &ldquo;man bites dog&rdquo; would look the same. So position has to be put in explicitly.
+        Step 3 covers attention, the part where tokens look at each other. One fact about it matters already: attention
+        compares every token with every other token, and it ignores their order. Shuffle the input and each token gets
+        the same result, just in a different place. &ldquo;Dog bites man&rdquo; and &ldquo;man bites dog&rdquo; would
+        look the same. So before attention runs, the model needs some way to know where each token sits.
       </p>
       <p>
-        The original transformer added a fixed pattern of sines and cosines to each embedding. GPT-2 learned one vector per
-        position. Llama uses <em>rotary position embeddings</em> (RoPE). RoPE leaves <M>X</M> alone and instead rotates
-        each query and key by an angle proportional to its position. When a query at position <M>m</M> meets a key at
-        position <M>n</M>, the rotations partly cancel, and the score depends only on the distance <M>m - n</M>.
+        The original transformer does this in the simplest way: it adds a second vector to each token&apos;s embedding,
+        one that depends only on the position. Position <M>p</M> gets a fixed vector <M>P_p</M> of 4,096 numbers, built
+        from sine and cosine waves of different wavelengths:
       </p>
-
-      <RopeFig />
-
+      <M block>{String.raw`P_{p,\,2i} = \sin\!\left(\frac{p}{10000^{2i/d}}\right), \qquad P_{p,\,2i+1} = \cos\!\left(\frac{p}{10000^{2i/d}}\right), \qquad X = E[\text{ids}] + P`}</M>
       <p>
-        A real model rotates 64 pairs of numbers in each 128-wide head, each pair at a different speed. Fast pairs notice
-        small distances and slow pairs notice large ones.
+        Each pair of numbers in <M>P_p</M> is a wave. The first pairs change quickly from one position to the next, so they
+        tell neighbours apart. The last pairs change slowly, so they tell the start of a long text from the end. The
+        same word now starts with a slightly different vector depending on where it sits, and the layers can use that
+        difference. GPT-2 kept the same idea but learned the <M>P_p</M> vectors during training instead of fixing them.
+      </p>
+      <p>
+        Newer models, Llama included, handle position inside attention instead of adding it to <M>X</M>. That method
+        only makes sense once you know what attention does, so it comes right after step 3.
       </p>
 
       <h2>Step 3: attention, or what Q, K and V are</h2>
@@ -120,6 +143,16 @@ export default function Post() {
       <p>
         The {q("query")} says what this token is looking for. The {k("key")} says what this token offers, so that other
         tokens can find it. The {v("value")} is what this token hands over when another token picks it.
+      </p>
+      <p>
+        Why multiply by a matrix? The token&apos;s vector <M>x</M> is a point in a 4,096-dimensional space, and
+        everything the model knows about the token is mixed together in it. Multiplying by a matrix maps that point into
+        a new space where each coordinate is a weighted sum of the old ones, so the matrix decides which directions in{" "}
+        <M>x</M> count and which get thrown away. <M>W_Q</M>, <M>W_K</M> and <M>W_V</M> are three different maps of the
+        same point, each into a smaller space of <M>d_k</M> numbers (128 in Llama-2-7B; step 4 explains
+        where 128 comes from). Queries and keys land in the same space, so a dot product can
+        compare them. In fact <M>{String.raw`\cq{q}\cdot\ck{k} = x_i\, W_Q W_K^{\top} x_j^{\top}`}</M>, so the two
+        matrices together define what &ldquo;similar&rdquo; means for this layer, and training picks them.
       </p>
       <p>
         If you&apos;ve used a Python dictionary, attention is a soft version of <code>d[query]</code>. A dictionary
@@ -152,20 +185,91 @@ export default function Post() {
         the weight on one key, and training stalls. That&apos;s the scale slider in the figure.
       </p>
       <p>
-        The mask is what makes it a decoder. It adds <M>{String.raw`-\infty`}</M> to every score where the key comes
+        The mask is optional. A decoder uses it to add <M>{String.raw`-\infty`}</M> to every score where the key comes
         after the query, and <M>{String.raw`e^{-\infty} = 0`}</M>, so a token can never look at the future. That&apos;s
-        what lets the model learn to predict the next token without seeing it.
+        what lets a decoder learn to predict the next token without seeing it. An encoder leaves the mask out, so every
+        token sees every other token.
+      </p>
+
+      <h2>Back to position: rotary embeddings</h2>
+      <p>
+        Llama doesn&apos;t add a position vector to <M>X</M>. It uses <em>rotary position embeddings</em> (RoPE), which
+        act on the {q("query")} and {k("key")} instead. Right after a token&apos;s query and key are computed, RoPE
+        rotates each of them by an angle proportional to the token&apos;s position. A query at position <M>m</M> turns by{" "}
+        <M>{String.raw`m\theta`}</M> and a key at position <M>n</M> turns by <M>{String.raw`n\theta`}</M>.
+      </p>
+      <p>
+        The score is a dot product, and a dot product only depends on the angle between the two vectors. So the two
+        rotations partly cancel, and what&apos;s left depends only on the distance <M>m - n</M>. A token one place back
+        always looks the same to a query, whether the pair sits at the start of the text or 3,000 tokens in.
+      </p>
+      <p>
+        Why rotate <M>{"q"}</M> and <M>{"k"}</M> and not <M>x</M>? Because the cancelling only works on the vectors
+        that go into the dot product. Write the rotation by angle <M>{String.raw`m\theta`}</M> as a matrix{" "}
+        <M>{"R_m"}</M>. Rotate after the projection and the score is
+      </p>
+      <M block>{String.raw`(\cq{q}\,R_m) \cdot (\ck{k}\,R_n) = \cq{q}\, R_m R_n^{\top}\, \ck{k}^{\top} = \cq{q}\, R_{m-n}\, \ck{k}^{\top},`}</M>
+      <p>
+        which depends only on <M>m - n</M>. Rotate <M>x</M> first and <M>{"W_Q"}</M>, <M>{"W_K"}</M> sit between the
+        two rotations: the score becomes <M>{String.raw`x_m R_m\, W_Q W_K^{\top}\, R_n^{\top} x_n^{\top}`}</M>, and the
+        rotations no longer meet, so absolute positions leak back in. Rotating <M>x</M> would also change the value and
+        everything downstream of it (the FFN, the residual stream). With RoPE, position only affects who looks at whom,
+        not what gets handed over. That&apos;s why it&apos;s applied inside attention, in every layer.
+      </p>
+
+      <RopeFig />
+
+      <p>
+        A real model splits each 128-number query and key into 64 pairs and rotates each pair at its own speed. Fast pairs notice
+        small distances and slow pairs notice large ones, the same trick as the sine waves above.
       </p>
 
       <h2>Step 4: many heads instead of one</h2>
       <p>
-        One attention pattern per token is limiting. A token may need its subject, the previous word and a matching
-        bracket all at once. So the model runs <M>h</M> attentions side by side. The 4,096 numbers of Q, K and V are cut
-        into 32 slices of 128, and each slice (a <em>head</em>) does its own attention. The 32 results are glued back
-        together and mixed by one more matrix, <M>{"W_O"}</M>:
+        Step 3 described one attention: each token gets one query, one key and one value of 128 numbers, and ends up
+        with one set of weights over the other tokens. One pattern per token is limiting. A token may need its subject,
+        the previous word and a matching bracket all at once.
+      </p>
+      <p>
+        So the model runs <M>h</M> attentions side by side, each with its own <M>W_Q</M>, <M>W_K</M> and <M>W_V</M>.
+        Each one is called a <em>head</em>. Llama-2-7B has 32 heads of 128 numbers, and{" "}
+        <M>{String.raw`32 \times 128 = 4{,}096`}</M>, the width of the token vector. That&apos;s where 128 comes from:
+        <M>{"d_k = d/h"}</M>. In practice the 32 heads&apos; matrices are stored side by side as one{" "}
+        <M>{String.raw`4{,}096 \times 4{,}096`}</M> matrix each for Q, K and V, and the result is cut into 32 slices.
+        Each head does its own attention, and the 32 results are glued back together and mixed by one more matrix,{" "}
+        <M>{"W_O"}</M>:
       </p>
       <M block>{String.raw`\operatorname{MHA}(X) = \operatorname{Concat}(\text{head}_1, \dots, \text{head}_{32})\, W_O`}</M>
-      <p>It costs about the same as one wide head, because the width is split, not multiplied.</p>
+      <p>
+        Gluing is just laying the outputs end to end. Each head returns 128 numbers per token, and 32 of them side by side
+        make 4,096 again: numbers 1 to 128 come from head 1, numbers 129 to 256 from head 2, and so on. If the model
+        stopped there, each head&apos;s result would stay locked in its own slice. <M>{"W_O"}</M> is a learned{" "}
+        <M>{String.raw`4{,}096 \times 4{,}096`}</M> matrix, and each output number is a weighted sum of all 4,096 glued
+        numbers, so it takes a share from every head. You can write the same thing head by head. Cut <M>{"W_O"}</M> into
+        32 blocks of 128 rows, one per head:
+      </p>
+      <M block>{String.raw`\operatorname{Concat}(\text{head}_1, \dots, \text{head}_{32})\, W_O \;=\; \sum_{i=1}^{32} \text{head}_i\, W_O^{(i)}, \qquad W_O^{(i)} \in \mathbb{R}^{128 \times 4096}`}</M>
+      <p>
+        Each head writes into the full 4,096-number residual stream through its own slice of <M>{"W_O"}</M>, and the
+        writes add up. Try it on a toy token with 8 numbers:
+      </p>
+
+      <HeadsFig />
+
+      <p>
+        The split is also why many heads cost nothing extra. Count the multiply-adds for one layer with <M>n</M> tokens.
+        The four matrices <M>{"W_Q"}</M>, <M>{"W_K"}</M>, <M>{"W_V"}</M>, <M>{"W_O"}</M> each take{" "}
+        <M>{String.raw`n \cdot d \cdot d`}</M>, however the result is sliced afterwards. The scores{" "}
+        <M>{String.raw`\cq{Q}\ck{K}^{\top}`}</M> cost <M>{String.raw`n \cdot n \cdot d_k`}</M> per head, and with{" "}
+        <M>h</M> heads that&apos;s <M>{String.raw`h \cdot n^2 \cdot d/h = n^2 d`}</M>, the same as one big head. The
+        weighted sum of values is the same story. For <M>{String.raw`n = 1{,}000`}</M>:
+      </p>
+      <M block>{String.raw`\underbrace{4 \cdot 1000 \cdot 4096^2}_{\text{projections}} + \underbrace{2 \cdot 1000^2 \cdot 4096}_{\text{scores and } \times V} \approx 67.1\text{B} + 8.2\text{B} = 75.3\text{B}`}</M>
+      <p>
+        That&apos;s the same for 1 head or 32. If each of the 32 heads had its own full 4,096-number query, key and
+        value, every term would grow 32 times, to about 2.4 trillion. Splitting gets 32 attention patterns for the price
+        of one.
+      </p>
 
       <h2>Step 5: the feed-forward network</h2>
       <p>
@@ -184,8 +288,8 @@ export default function Post() {
 
       <h2>Step 6: residuals and normalization</h2>
       <p>
-        Each sublayer adds its output to its input instead of replacing it: <M>{"x + f(x)"}</M>. That&apos;s the residual
-        stream from step 1. A layer only has to learn a change to make, and information and gradients always have a
+        Each sublayer adds its output to its input instead of replacing it: <M>{"x + f(x)"}</M>. That&apos;s the update rule
+        from step 1. A layer only has to learn a change to make, and information and gradients always have a
         direct path through all 32 layers.
       </p>
       <p>
