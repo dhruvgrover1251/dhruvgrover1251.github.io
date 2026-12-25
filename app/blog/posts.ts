@@ -9,6 +9,7 @@ export const POSTS: Post[] = [
     description:
       "Tokens, embeddings, positions, queries, keys and values, the transformer block, and how encoders and decoders differ. With the shape of every tensor along the way.",
     date: "2026-12-13",
+    updated: "2026-12-25",
     dateLabel: "December 13, 2026",
     tags: ["Transformers", "Attention", "LLMs"],
   },

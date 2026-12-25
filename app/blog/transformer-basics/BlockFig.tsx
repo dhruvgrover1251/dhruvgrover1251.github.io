@@ -35,6 +35,61 @@ const AFTER: Stage[] = [
     what: "Projects each token's vector onto the vocabulary: one score (logit) per possible next token. Softmax turns the last row into probabilities, and the model picks the next token from those.", formula: "p = softmax(x W_vocab)" },
 ];
 
+// Exact parameter counts per step, Llama-2-7B.
+const P: Record<string, number> = {
+  emb: 32000 * 4096, n1: 4096, qkv: 3 * 4096 * 4096, wo: 4096 * 4096, n2: 4096,
+  up: 2 * 4096 * 11008, down: 11008 * 4096, nf: 4096, head: 4096 * 32000,
+};
+const LAYER_TOTAL = LAYER.reduce((s, x) => s + (P[x.id] ?? 0), 0);
+const fmtP = (x: number) => (x >= 1e9 ? `${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x.toLocaleString());
+
+// Running total of parameters from the bottom of the model up to the selected step.
+function Tally({ sel }: { sel: string }) {
+  type Line = { id: string; name: string; v: number };
+  const lines: Line[] = [{ id: "emb", name: "Token embedding", v: P.emb }];
+  const li = LAYER.findIndex((x) => x.id === sel);
+  const ai = AFTER.findIndex((x) => x.id === sel);
+  if (li >= 0) {
+    for (const x of LAYER.slice(0, li + 1)) if (P[x.id]) lines.push({ id: x.id, name: x.name, v: P[x.id] });
+  } else if (ai >= 0) {
+    lines.push({ id: "layers", name: `32 layers × ${fmtP(LAYER_TOTAL)}`, v: 32 * LAYER_TOTAL });
+    for (const x of AFTER.slice(0, ai + 1)) if (P[x.id]) lines.push({ id: x.id, name: x.name, v: P[x.id] });
+  }
+  const total = lines.reduce((s, x) => s + x.v, 0);
+  const own = P[sel] ?? 0;
+  const where = li >= 0 ? "so far, inside layer 1" : ai >= 0 ? (sel === "head" ? "the whole model" : "so far, after all 32 layers") : "so far";
+
+  return (
+    <div className="mt-5 rounded-2xl border border-white/10 p-5">
+      <p className="text-[11px] uppercase tracking-[0.14em] text-white/45 mb-1">Parameters added up to here</p>
+      <p className="text-[12.5px] leading-relaxed text-white/55 mb-3">
+        A parameter is one learned number; an a × b matrix holds a·b of them.{" "}
+        {own ? "This step adds the highlighted line." : "This step has no parameters of its own."}
+      </p>
+      <div className="space-y-1 font-mono text-[12.5px]">
+        <AnimatePresence initial={false}>
+          {lines.map((x) => (
+            <motion.div key={x.id} layout initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
+              className={`flex justify-between gap-3 rounded-md px-2 py-0.5 ${x.id === sel ? "bg-white/10 text-white" : "text-white/60"}`}>
+              <span>{x.id === sel ? "+ " : ""}{x.name}</span>
+              <span>{fmtP(x.v)}</span>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+      <div className="mt-2 pt-2 border-t border-white/15 flex justify-between font-mono text-[13px] px-2">
+        <span className="text-white/70">total {where}</span>
+        <span className="text-white">{fmtP(total)}</span>
+      </div>
+      {li >= 0 && (
+        <p className="mt-3 text-[12px] leading-relaxed text-white/45 px-2">
+          One full layer is {fmtP(LAYER_TOTAL)}. Click the steps after the layer to see all 32 added in.
+        </p>
+      )}
+    </div>
+  );
+}
+
 const COLORS: Record<Stage["kind"], string> = { io: C.ink, norm: "#9aa1b2", attn: C.q, ffn: C.math, add: C.v, head: C.ink };
 
 function Row({ s, sel, onSel }: { s: Stage; sel: string; onSel: (id: string) => void }) {
@@ -80,14 +135,11 @@ export default function BlockFig() {
               {s.formula && <p className="font-mono text-[14px] text-white mb-4 px-3 py-2 rounded-lg bg-black/30">{s.formula}</p>}
               <dl className="grid grid-cols-[5.5rem_1fr] gap-y-2 text-[13px] font-mono">
                 <dt className="text-white/45">shape</dt><dd className="text-white/90">{s.shape}</dd>
-                <dt className="text-white/45">params</dt><dd className="text-white/90">{s.params ?? "none"}</dd>
+                <dt className="text-white/45">parameters</dt><dd className="text-white/90">{s.params ?? "none"}</dd>
               </dl>
             </motion.div>
           </AnimatePresence>
-          <p className="mt-4 text-[13px] leading-relaxed text-white/50 font-mono">
-            per layer ≈ 50M + 17M + 90M + 45M ≈ 202M<br />
-            × 32 layers ≈ 6.5B, + embeddings and head ≈ 6.7B
-          </p>
+          <Tally sel={sel} />
         </div>
       </div>
     </Figure>

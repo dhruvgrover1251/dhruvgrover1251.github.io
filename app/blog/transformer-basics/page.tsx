@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "katex/dist/katex.min.css";
 import { M } from "../components/math";
+import Term from "../components/Term";
 import { CL } from "../components/kit";
 import LookupFig from "./LookupFig";
 import RopeFig from "./RopeFig";
@@ -17,6 +18,43 @@ export const metadata: Metadata = postMetadata(post);
 const q = (s: string) => <span style={{ color: CL.q }}>{s}</span>;
 const k = (s: string) => <span style={{ color: CL.k }}>{s}</span>;
 const v = (s: string) => <span style={{ color: CL.v }}>{s}</span>;
+
+const T = {
+  softmax: (
+    <>
+      Turns a list of scores into positive weights that add up to 1. A bigger score gets exponentially more weight.
+      <span className="block mt-2"><M>{String.raw`\operatorname{softmax}(z)_i = \frac{e^{z_i}}{\sum_j e^{z_j}}`}</M></span>
+    </>
+  ),
+  gelu: (
+    <>
+      Gaussian Error Linear Unit. Passes large positive inputs almost unchanged and pushes negative ones toward 0, with a
+      smooth bend in between. <M>{String.raw`\Phi`}</M> is the standard normal CDF.
+      <span className="block mt-2"><M>{String.raw`\operatorname{GELU}(x) = x\,\Phi(x)`}</M></span>
+      <span className="block mt-1"><M>{String.raw`\approx \tfrac{x}{2}\Big(1 + \tanh\!\big[\sqrt{2/\pi}\,(x + 0.044715\,x^3)\big]\Big)`}</M></span>
+    </>
+  ),
+  swiglu: (
+    <>
+      Two projections of the same input. One goes through SiLU, and the result multiplies the other number by number
+      (<M>{String.raw`\odot`}</M>), so it acts as a gate.
+      <span className="block mt-2"><M>{String.raw`\operatorname{SiLU}(x) = x\,\sigma(x) = \frac{x}{1 + e^{-x}}`}</M></span>
+      <span className="block mt-1"><M>{String.raw`\operatorname{SwiGLU}(x) = \operatorname{SiLU}(xW_1) \odot xW_3`}</M></span>
+    </>
+  ),
+  layernorm: (
+    <>
+      Rescales the d numbers of one token to mean 0 and variance 1, then applies a learned scale γ and shift β.
+      <span className="block mt-2"><M>{String.raw`\operatorname{LayerNorm}(x) = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} \odot \gamma + \beta`}</M></span>
+    </>
+  ),
+  rmsnorm: (
+    <>
+      Like LayerNorm without subtracting the mean and without β: divide by the root mean square, then scale by γ.
+      <span className="block mt-2"><M>{String.raw`\operatorname{RMSNorm}(x) = \frac{x}{\sqrt{\tfrac{1}{d}\sum_i x_i^2 + \epsilon}} \odot \gamma`}</M></span>
+    </>
+  ),
+};
 
 export default function Post() {
   return (
@@ -176,7 +214,7 @@ export default function Post() {
       <M block>{String.raw`\operatorname{Attention}(\cq{Q},\ck{K},\cv{V}) = \operatorname{softmax}\!\left(\frac{\cq{Q}\,\ck{K}^{\top}}{\sqrt{d_k}} + \text{mask}\right)\cv{V}`}</M>
       <p>
         <M>{String.raw`\cq{Q}\ck{K}^\top`}</M> is an <M>{String.raw`n \times n`}</M> table of scores, one for every
-        pair of tokens. Row <M>i</M> holds how much token <M>i</M> wants to look at each token. The softmax runs along each
+        pair of tokens. Row <M>i</M> holds how much token <M>i</M> wants to look at each token. The <Term tip={T.softmax}>softmax</Term> runs along each
         row, so each token&apos;s weights sum to 1.
       </p>
       <p>
@@ -234,10 +272,24 @@ export default function Post() {
         So the model runs <M>h</M> attentions side by side, each with its own <M>W_Q</M>, <M>W_K</M> and <M>W_V</M>.
         Each one is called a <em>head</em>. Llama-2-7B has 32 heads of 128 numbers, and{" "}
         <M>{String.raw`32 \times 128 = 4{,}096`}</M>, the width of the token vector. That&apos;s where 128 comes from:
-        <M>{"d_k = d/h"}</M>. In practice the 32 heads&apos; matrices are stored side by side as one{" "}
-        <M>{String.raw`4{,}096 \times 4{,}096`}</M> matrix each for Q, K and V, and the result is cut into 32 slices.
-        Each head does its own attention, and the 32 results are glued back together and mixed by one more matrix,{" "}
-        <M>{"W_O"}</M>:
+        <M>{"d_k = d/h"}</M>.
+      </p>
+      <p>
+        Each head&apos;s <M>{String.raw`W_Q^{(i)}`}</M> is <M>{String.raw`4{,}096 \times 128`}</M>: it takes the full
+        4,096-number token vector and returns a 128-number query. Computing one query costs{" "}
+        <M>{String.raw`4{,}096 \times 128`}</M> multiply-adds, and all 32 heads cost{" "}
+        <M>{String.raw`32 \times 4{,}096 \times 128 = 4{,}096 \times 4{,}096`}</M>. Now put the 32 matrices next to
+        each other, column block after column block. The result is one <M>{String.raw`4{,}096 \times 4{,}096`}</M>{" "}
+        matrix, and multiplying by it gives the 32 queries one after another in a single 4,096-number row:
+      </p>
+      <M block>{String.raw`x\,\big[\,W_Q^{(1)} \;\big|\; W_Q^{(2)} \;\big|\; \cdots \;\big|\; W_Q^{(32)}\big] \;=\; \big[\,x W_Q^{(1)} \;\big|\; x W_Q^{(2)} \;\big|\; \cdots \;\big|\; x W_Q^{(32)}\big]`}</M>
+      <p>
+        Same numbers in, same numbers out, same count of multiply-adds. It&apos;s only a different way to store the
+        weights. Real implementations use the one big matrix because a GPU runs one large multiply much faster than 32
+        small ones: every multiply is a separate job the GPU has to launch, and a 128-column one is too small to keep
+        all of the chip&apos;s cores busy. They then cut the 4,096-number result into 32 slices of 128, one per head. The same goes for K and V.
+        Each head does its own attention on its slice, and the 32 results are glued back together and mixed by one more
+        matrix, <M>{"W_O"}</M>. The whole thing is called <em>multi-head attention</em>, MHA for short:
       </p>
       <M block>{String.raw`\operatorname{MHA}(X) = \operatorname{Concat}(\text{head}_1, \dots, \text{head}_{32})\, W_O`}</M>
       <p>
@@ -251,24 +303,30 @@ export default function Post() {
       <M block>{String.raw`\operatorname{Concat}(\text{head}_1, \dots, \text{head}_{32})\, W_O \;=\; \sum_{i=1}^{32} \text{head}_i\, W_O^{(i)}, \qquad W_O^{(i)} \in \mathbb{R}^{128 \times 4096}`}</M>
       <p>
         Each head writes into the full 4,096-number residual stream through its own slice of <M>{"W_O"}</M>, and the
-        writes add up. Try it on a toy token with 8 numbers:
+        writes add up. Here it is with 2 heads and 4 numbers instead of 32 and 4,096:
       </p>
 
       <HeadsFig />
 
       <p>
-        The split is also why many heads cost nothing extra. Count the multiply-adds for one layer with <M>n</M> tokens.
-        The four matrices <M>{"W_Q"}</M>, <M>{"W_K"}</M>, <M>{"W_V"}</M>, <M>{"W_O"}</M> each take{" "}
-        <M>{String.raw`n \cdot d \cdot d`}</M>, however the result is sliced afterwards. The scores{" "}
-        <M>{String.raw`\cq{Q}\ck{K}^{\top}`}</M> cost <M>{String.raw`n \cdot n \cdot d_k`}</M> per head, and with{" "}
-        <M>h</M> heads that&apos;s <M>{String.raw`h \cdot n^2 \cdot d/h = n^2 d`}</M>, the same as one big head. The
-        weighted sum of values is the same story. For <M>{String.raw`n = 1{,}000`}</M>:
+        Splitting is also why 32 heads cost no more than one. Take one token going through <M>{"W_Q"}</M>. Every number
+        that comes out is a weighted sum of the 4,096 numbers going in, so it costs 4,096 multiply-adds:
       </p>
-      <M block>{String.raw`\underbrace{4 \cdot 1000 \cdot 4096^2}_{\text{projections}} + \underbrace{2 \cdot 1000^2 \cdot 4096}_{\text{scores and } \times V} \approx 67.1\text{B} + 8.2\text{B} = 75.3\text{B}`}</M>
+      <div className="overflow-x-auto">
+        <table>
+          <thead><tr><th>Setup</th><th>Numbers out per head</th><th>Work per head</th><th>Total for all heads</th></tr></thead>
+          <tbody>
+            <tr><td>1 head</td><td>4,096</td><td>4,096 × 4,096 = 16.8M</td><td>16.8M</td></tr>
+            <tr><td>32 heads, split (real models)</td><td>128</td><td>4,096 × 128 = 0.52M</td><td>32 × 0.52M = 16.8M</td></tr>
+            <tr><td>32 heads, not split</td><td>4,096</td><td>16.8M</td><td>32 × 16.8M = 537M</td></tr>
+          </tbody>
+        </table>
+      </div>
       <p>
-        That&apos;s the same for 1 head or 32. If each of the 32 heads had its own full 4,096-number query, key and
-        value, every term would grow 32 times, to about 2.4 trillion. Splitting gets 32 attention patterns for the price
-        of one.
+        The first two rows do the same amount of work. The same holds for <M>{"W_K"}</M>, <M>{"W_V"}</M>,{" "}
+        <M>{"W_O"}</M> and the scores, because each head compares 128-number queries and keys instead of 4,096-number
+        ones. So splitting gets 32 attention patterns for the price of one. If every head kept all 4,096 numbers,
+        everything would cost 32 times more.
       </p>
 
       <h2>Step 5: the feed-forward network</h2>
@@ -278,12 +336,22 @@ export default function Post() {
       </p>
       <M block>{String.raw`\operatorname{FFN}(x) = \operatorname{GELU}(x W_1)\, W_2, \qquad W_1 \in \mathbb{R}^{d \times d_{ff}},\; W_2 \in \mathbb{R}^{d_{ff} \times d}`}</M>
       <p>
-        The nonlinearity (GELU here) is the point. Without it the two matrices collapse into one:{" "}
-        <M>{"(xW_1)W_2 = x(W_1W_2)"}</M>, and stacking layers would add nothing. Widening to 11,008 units gives the layer
-        room: each unit acts like a detector that fires for some pattern, and <M>{"W_2"}</M> maps the detectors that
-        fired back to the 4,096-wide stream. Llama uses SwiGLU, where one branch gates the other:{" "}
-        <M>{String.raw`(\operatorname{SiLU}(xW_1) \odot xW_3)\,W_2`}</M>. The FFNs hold about two thirds of the
-        model&apos;s parameters, and much of what it knows.
+        The nonlinearity (<Term tip={T.gelu}>GELU</Term> here) is the point. Without it the two matrices collapse into
+        one: <M>{"(xW_1)W_2 = x(W_1W_2)"}</M>, and stacking layers would add nothing.
+      </p>
+      <p>
+        The middle of the FFN is wider than the stream: <M>{"d_{ff}"}</M> numbers instead of 4,096. Each of those
+        numbers acts like a detector that fires for some pattern in the token&apos;s vector, and <M>{"W_2"}</M> maps the
+        detectors that fired back to the 4,096-wide stream. More detectors means more patterns the layer can recognise.
+        The original transformer used <M>{String.raw`d_{ff} = 4d`}</M>. Llama uses{" "}
+        <Term tip={T.swiglu}>SwiGLU</Term>, where one branch gates the other:
+      </p>
+      <M block>{String.raw`\operatorname{FFN}(x) = \big(\operatorname{SiLU}(xW_1) \odot xW_3\big)\,W_2`}</M>
+      <p>
+        That&apos;s three matrices instead of two. To keep the parameter count about the same, Llama shrinks the
+        width to two thirds of <M>4d</M>: <M>{String.raw`\tfrac{2}{3} \cdot 4 \cdot 4{,}096 \approx 10{,}923`}</M>,
+        rounded up to a multiple of 256, which is 11,008. The FFNs hold about two thirds of the model&apos;s parameters,
+        and much of what it knows.
       </p>
 
       <h2>Step 6: residuals and normalization</h2>
@@ -293,8 +361,8 @@ export default function Post() {
         direct path through all 32 layers.
       </p>
       <p>
-        Before each sublayer, the vector is normalized to a steady size. LayerNorm subtracts the mean and divides by the
-        standard deviation. Llama uses RMSNorm, which skips the mean:
+        Before each sublayer, the vector is normalized to a steady size. <Term tip={T.layernorm}>LayerNorm</Term> subtracts the mean and divides by the
+        standard deviation. Llama uses <Term tip={T.rmsnorm}>RMSNorm</Term>, which skips the mean:
       </p>
       <M block>{String.raw`\operatorname{RMSNorm}(x) = \frac{x}{\sqrt{\tfrac{1}{d}\sum_i x_i^2 + \epsilon}} \odot \gamma`}</M>
       <p>
@@ -305,6 +373,13 @@ export default function Post() {
       <h2>The whole block</h2>
       <p>Put together, one layer is:</p>
       <M block>{String.raw`H = X + \operatorname{MHA}(\operatorname{Norm}(X)), \qquad X' = H + \operatorname{FFN}(\operatorname{Norm}(H))`}</M>
+      <p>
+        Read it left to right. Normalize each token&apos;s vector (<M>{String.raw`\operatorname{Norm}`}</M>, step 6), run
+        multi-head attention on it (<M>{String.raw`\operatorname{MHA}`}</M>, steps 3 and 4), and add the result back
+        onto <M>X</M>. That gives <M>H</M>. Then normalize <M>H</M>, run the feed-forward
+        network (<M>{String.raw`\operatorname{FFN}`}</M>, step 5), and add that back too. <M>{"X'"}</M> is the input to the next
+        layer.
+      </p>
       <p>Here it is step by step, with the shape of the data and the number of weights at each step:</p>
 
       <BlockFig />
@@ -342,10 +417,33 @@ export default function Post() {
         positions, so a single pass gives <M>n</M> training examples.
       </p>
       <p>
-        Generation runs the same model in a loop: take the probabilities at the last position, pick a token (the most
-        likely one, or a sample), append it, and run again. Rerunning the whole prompt for every new token would waste
-        almost all the work, because the earlier tokens&apos; keys and values never change, so real inference engines
-        store them and reuse them.
+        Generating text is the same model run in a loop, one new token per run. Say the prompt is &ldquo;The cat
+        sat&rdquo;:
+      </p>
+      <ol>
+        <li>
+          Run the model on the 3 tokens. The last position, &ldquo;sat&rdquo;, gives a probability for every word in
+          the vocabulary.
+        </li>
+        <li>
+          Pick one. Either take the most likely word, or draw one at random with those probabilities (that&apos;s
+          what &ldquo;sampling&rdquo; means, and it&apos;s why the same prompt can give different answers). Say it
+          picks &ldquo;on&rdquo;.
+        </li>
+        <li>Append it. The input is now &ldquo;The cat sat on&rdquo;. Run the model again to get the next word, and so on.</li>
+      </ol>
+      <p>
+        Done naively, run 2 recomputes &ldquo;The cat sat&rdquo; from scratch, even though nothing about those three
+        tokens has changed. Because of the causal mask, a token only ever looks at tokens before it, so adding
+        &ldquo;on&rdquo; at the end can&apos;t change the earlier tokens&apos; vectors, in any layer. Their {k("keys")}{" "}
+        and {v("values")} come out exactly the same as last time.
+      </p>
+      <p>
+        So real inference engines keep every token&apos;s keys and values in memory (the <em>KV cache</em>) and only
+        process the new token. &ldquo;on&rdquo; gets its own {q("query")}, key and value in each layer, its query is
+        compared with the stored keys of &ldquo;The cat sat&rdquo; plus its own, and its key and value are added to
+        the cache for the next run. The old queries aren&apos;t kept: a token&apos;s query is only used to compute that
+        token&apos;s own attention output, and for the old tokens that&apos;s already done.
       </p>
 
     </article>
