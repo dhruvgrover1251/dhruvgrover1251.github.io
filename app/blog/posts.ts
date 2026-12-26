@@ -20,6 +20,7 @@ export const POSTS: Post[] = [
     description:
       "What a language model does between reading your prompt and writing the next token, worked by hand on a three-word example and then scaled up to a 7B model.",
     date: "2026-12-13",
+    updated: "2026-12-27",
     dateLabel: "December 13, 2026",
     tags: ["LLM inference", "KV cache", "GPUs"],
   },

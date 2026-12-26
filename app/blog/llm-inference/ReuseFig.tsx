@@ -11,17 +11,19 @@ const PRESETS = [
   { n: 64, label: "Decode, 64 users" },
   { n: 1000, label: "Prefill, 1000 tokens" },
 ];
+// Whole token counts the slider can land on (it can't be 2.7 tokens).
+const STEPS = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1000, 2048];
 const ms = (s: number) => (s * 1e3 >= 1 ? `${(s * 1e3).toFixed(1)} ms` : `${(s * 1e3).toFixed(3)} ms`);
 
 export default function ReuseFig() {
-  const [exp, setExp] = useState(0); // n = 2^exp, slider in log space
-  const n = Math.max(1, Math.round(2 ** exp));
+  const [idx, setIdx] = useState(0); // whole numbers of tokens only
+  const n = STEPS[idx];
   const util = Math.min(1, n / NEEDED);
   const memT = (P * 2) / BW;
   const compT = (2 * P * n) / PEAK;
   const t = Math.max(memT, compT);
   const rowsShown = Math.min(n, 18);
-  const setN = (v: number) => setExp(Math.log2(v));
+  const setN = (v: number) => setIdx(STEPS.indexOf(v));
 
   return (
     <Figure caption={<>Every weight travels from GPU memory to the chip once per forward pass and costs 2 bytes. Once it&apos;s on the chip, each token row that uses it costs 2 FLOPs. More rows per trip means more math per byte. Numbers are for Llama-2-7B on an A100.</>}>
@@ -33,7 +35,7 @@ export default function ReuseFig() {
       <svg viewBox="0 0 880 230" className="w-full h-auto">
         {/* HBM */}
         <rect x={10} y={30} width={220} height={170} rx={14} fill="rgba(143,179,255,0.06)" stroke="rgba(143,179,255,0.35)" />
-        <text x={24} y={22} fontSize="12" fill={C.dim} fontFamily="ui-monospace, monospace">GPU memory (HBM) · 14 GB of weights</text>
+        <text x={24} y={22} fontSize="12" fill={C.dim} fontFamily="ui-monospace, monospace">HBM memory, on the GPU · 14 GB of weights</text>
         {Array.from({ length: 48 }).map((_, i) => (
           <rect key={i} x={28 + (i % 8) * 24} y={48 + Math.floor(i / 8) * 24} width={18} height={18} rx={3} fill={C.weight} fillOpacity={0.25 + ((i * 37) % 10) / 25} />
         ))}
@@ -46,7 +48,7 @@ export default function ReuseFig() {
 
         {/* chip */}
         <rect x={540} y={30} width={330} height={170} rx={14} fill="rgba(239,125,106,0.05)" stroke="rgba(239,125,106,0.35)" />
-        <text x={554} y={22} fontSize="12" fill={C.dim} fontFamily="ui-monospace, monospace">on-chip math units</text>
+        <text x={554} y={22} fontSize="12" fill={C.dim} fontFamily="ui-monospace, monospace">GPU compute chip: math units</text>
         <rect x={560} y={100} width={30} height={30} rx={4} fill={C.weight} />
         <text x={575} y={150} textAnchor="middle" fontSize="11" fill={C.ink} fontFamily="ui-monospace, monospace">w</text>
         {Array.from({ length: rowsShown }).map((_, r) => {
@@ -68,7 +70,12 @@ export default function ReuseFig() {
           <span className="text-white/60">Token rows sharing one load of the weights</span>
           <span className="font-mono text-white">{n.toLocaleString()}</span>
         </div>
-        <input type="range" min={0} max={11} step={0.01} value={exp} onChange={(e) => setExp(Number(e.target.value))} className="w-full accent-[#ef7d6a]" />
+        <input type="range" min={0} max={STEPS.length - 1} step={1} value={idx} onChange={(e) => setIdx(Number(e.target.value))} className="w-full accent-[#ef7d6a]" />
+        <div className="flex justify-between mt-1 font-mono text-[10px] text-white/40">
+          {STEPS.map((v, i) => (
+            <button key={v} type="button" onClick={() => setIdx(i)} className={i === idx ? "text-white" : "hover:text-white/70"}>{v}</button>
+          ))}
+        </div>
       </label>
 
       <div className="mt-5 grid sm:grid-cols-[1.4fr_1fr_1fr] gap-4 items-center">

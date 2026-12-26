@@ -6,6 +6,7 @@ import GenerationFig from "./GenerationFig";
 import AttentionFig from "./AttentionFig";
 import ReuseFig from "./ReuseFig";
 import RooflineFig from "./RooflineFig";
+import GqaFig from "./GqaFig";
 import { POSTS } from "../posts";
 import { JsonLd, postJsonLd, postMetadata } from "../../lib/seo";
 
@@ -96,8 +97,46 @@ H = X + O, \qquad X' = H + \operatorname{FFN}(H) \;& && \text{residuals (norms l
 
       <h2>Attention on a three-word prompt</h2>
       <p>
-        Here&apos;s a version small enough to do by hand: <M>{"d = 4"}</M>, one head with <M>{"d_k = 2"}</M>, and the
-        prompt &ldquo;I love cats&rdquo;. The vectors are 2D, so you can draw them.
+        Here&apos;s a version small enough to do by hand, with the prompt &ldquo;I love cats&rdquo; and one more token
+        that comes later in decode. To keep it that small, it makes some assumptions:
+      </p>
+      <ul>
+        <li>Each token is a vector of 4 numbers (<M>{"d = 4"}</M>) instead of 4,096.</li>
+        <li>
+          One head, and queries, keys and values have 2 numbers each (<M>{"d_k = 2"}</M>), so every one of them can be
+          drawn as an arrow on a flat plane. The scale is therefore <M>{String.raw`1/\sqrt{2}`}</M>.
+        </li>
+        <li>
+          The numbers are made up. In a real model the embeddings and the three matrices are learned. Here they&apos;re
+          picked so the arithmetic is easy and the result is easy to read.
+        </li>
+        <li>No RoPE and no normalization, so position plays no part. Only the causal mask cares about order.</li>
+      </ul>
+      <p>The token vectors and the three matrices:</p>
+      <M block>{String.raw`\begin{aligned}
+x_{\text{I}} &= [1,0,1,0] & x_{\text{love}} &= [0,1,0,1] & x_{\text{cats}} &= [1,1,0,0] & x_{4} &= [1,0,0,0]
+\end{aligned}`}</M>
+      <M block>{String.raw`W_Q = \begin{bmatrix} 1&0\\0&1\\1&0\\0&1 \end{bmatrix} \qquad
+W_K = \begin{bmatrix} 0&1\\1&0\\0&1\\1&0 \end{bmatrix} \qquad
+W_V = \begin{bmatrix} 1&0\\0&1\\0&0\\0&0 \end{bmatrix}`}</M>
+      <p>
+        Multiplying each token by each matrix (<M>{String.raw`\cq{q} = xW_Q`}</M>, and so on) gives every token its
+        query, key and value. For example <M>{String.raw`x_{\text{love}}W_Q = [0{+}0{+}0{+}0,\ 0{+}1{+}0{+}1] = [0, 2]`}</M>.
+      </p>
+      <div className="overflow-x-auto">
+        <table>
+          <thead><tr><th>Token</th><th>{q("query q")}</th><th>{k("key k")}</th><th>{v("value v")}</th></tr></thead>
+          <tbody>
+            <tr><td>1 &ldquo;I&rdquo;</td><td>[2, 0]</td><td>[0, 2]</td><td>[1, 0]</td></tr>
+            <tr><td>2 &ldquo;love&rdquo;</td><td>[0, 2]</td><td>[2, 0]</td><td>[0, 1]</td></tr>
+            <tr><td>3 &ldquo;cats&rdquo;</td><td>[1, 1]</td><td>[1, 1]</td><td>[1, 1]</td></tr>
+            <tr><td>4 (decode)</td><td>[1, 0]</td><td>[0, 1]</td><td>[1, 0]</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The figure then does the three steps of attention for one token at a time: score its query against every key,
+        turn the scores into weights with softmax, and add up the values using those weights. Pick a token at the top.
       </p>
 
       <AttentionFig />
@@ -131,10 +170,21 @@ H = X + O, \qquad X' = H + \operatorname{FFN}(H) \;& && \text{residuals (norms l
         all 7 billion parameters.
       </p>
       <p>
-        Those weights sit in GPU memory. The math units can only work on what&apos;s on the chip, which holds tens of
-        megabytes, so every forward pass streams all 14 GB through again. Each weight costs 2 bytes to move in fp16 and
+        A GPU is one package with two parts. In the middle is the compute chip, where the math units are (an A100 has
+        432 tensor cores spread over 108 blocks called SMs). Around it sit stacks of memory called HBM, 80 GB on an
+        A100, and that&apos;s where the 14 GB of weights live. The math units can only work on data that&apos;s already
+        on the compute chip, and the chip&apos;s own fast memory holds only tens of megabytes. So every forward pass
+        streams all 14 GB from HBM onto the chip again. Each weight costs 2 bytes to move in fp16 and
         2 FLOPs (a multiply and an add) for each token that uses it. If <M>n</M> tokens share one trip, you get{" "}
         <M>n</M> FLOPs per byte.
+      </p>
+      <p>
+        The key point is that the read doesn&apos;t depend on <M>n</M>. Take one matrix, <M>{"W_Q"}</M>: 4,096 × 4,096
+        numbers, 33.5 MB in fp16. To process one token, the GPU loads those 33.5 MB onto the chip and multiplies one
+        row by them. To process 1,000 tokens, it loads the same 33.5 MB once and multiplies all 1,000 rows by them while
+        they&apos;re there. The weights are the same for every token, so there&apos;s nothing extra to fetch. The math
+        is 1,000 times bigger. The read barely changes: only the token rows themselves are new, 1,000 × 4,096 numbers,
+        about 8 MB, small next to the weights.
       </p>
 
       <ReuseFig />
@@ -156,9 +206,26 @@ t_{\text{math}} = \frac{2 \times 7{\times}10^9 \times n}{312{\times}10^{12}\ \te
       <h2>How big the cache gets</h2>
       <M block>{String.raw`\text{bytes per token} = \underbrace{2}_{\ck{K},\,\cv{V}} \times L \times h_{kv} \times d_k \times \text{bytes per number}`}</M>
       <p>
-        For Llama-2-7B in fp16 that&apos;s <M>{String.raw`2 \times 32 \times 32 \times 128 \times 2 = 524{,}288`}</M>{" "}
-        bytes, about 0.5 MB per token. A 4096-token context comes to 2 GB, for one user. Llama-3-8B uses grouped-query
-        attention, with 8 KV heads instead of 32, which brings it down to 128 KB per token.
+        <M>{"h_{kv}"}</M> is the number of heads that have their own keys and values. In Llama-2-7B every one of the 32
+        heads has its own, so <M>{"h_{kv} = 32"}</M>. In fp16 that&apos;s{" "}
+        <M>{String.raw`2 \times 32 \times 32 \times 128 \times 2 = 524{,}288`}</M> bytes, about 0.5 MB per token. A
+        4096-token context comes to 2 GB, for one user.
+      </p>
+      <p>
+        Newer models shrink this with <em>grouped-query attention</em> (GQA). The heads still each have their own
+        queries, so each head still makes its own attention pattern. But they&apos;re put in groups, and all the heads
+        in a group share one set of keys and values. Llama-3-8B has 32 query heads in 8 groups of 4, so it computes and
+        caches only 8 sets of keys and values per layer instead of 32:
+      </p>
+
+      <GqaFig />
+
+      <M block>{String.raw`2 \times 32 \times \underbrace{8}_{h_{kv}} \times 128 \times 2 = 128\text{ KB per token}`}</M>
+      <p>
+        That&apos;s 4 times smaller, so the same GPU memory holds 4 times as many tokens of context, and each decode
+        step reads 4 times less cache. The cost is a small drop in quality, since the heads in a group have to search the
+        same keys and read the same values. The extreme version, one set of keys and values shared by all heads, is
+        called multi-query attention.
       </p>
 
       <h2>Batching</h2>
@@ -171,6 +238,18 @@ t_{\text{math}} = \frac{2 \times 7{\times}10^9 \times n}{312{\times}10^{12}\ \te
         With 64 users at 500 tokens of context on an A100, one step reads 14 GB of weights (7 ms) and about 16 GB of
         cache (8 ms). You get 64 tokens in about 15 ms instead of 1 token in 7 ms: around 30 times the throughput, with
         each user waiting about twice as long per token. Push the batch slider and watch the decode dot climb the roof.
+      </p>
+
+      <p>
+        The next figure is a <em>roofline plot</em>, the standard way to see this. Both axes are logarithmic, so each
+        grid line is 10 times the one before. The x axis describes the job, not the GPU: how much math the job needs for
+        each byte it has to read from memory. It&apos;s a ratio, with no time in it: about 1 FLOP per byte for
+        single-user decode, about 1,000 for a 1000-token prefill. The y axis is a speed: how many trillion FLOPs per
+        second the GPU manages while running that job. The line is the ceiling. On the left it rises as{" "}
+        <M>{String.raw`2\ \text{TB/s} \times x`}</M>, because the GPU can only do as much math as the bytes it has
+        received allow: at <M>{"x = 1"}</M> that&apos;s 2 TFLOPS. It goes flat at 312 TFLOPS, the most the math units
+        can do. Each dot is a workload, and its height is its speed. Decode sits at the bottom left, using under 1% of
+        the A100&apos;s math. Prefill sits on the flat top.
       </p>
 
       <RooflineFig />
