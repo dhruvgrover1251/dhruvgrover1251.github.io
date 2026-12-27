@@ -14,6 +14,16 @@ export const POSTS: Post[] = [
     tags: ["Transformers", "Attention", "LLMs"],
   },
   {
+    slug: "tiny-decoder-kv-cache",
+    series: "Foundations",
+    title: "Build a tiny decoder with a KV cache in PyTorch",
+    description:
+      "A decoder-only transformer small enough to read in one sitting, written in plain PyTorch, then made faster with a KV cache.",
+    date: "2026-12-27",
+    dateLabel: "December 27, 2026",
+    tags: ["Transformers", "PyTorch", "KV cache"],
+  },
+  {
     slug: "llm-inference",
     series: "LLM inference",
     title: "LLM inference explained: prefill, decode and the KV cache",
